@@ -1,6 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fetchBooks, saveBooks } from '../src/mock-api';
 
+it('читает каталог из 2.2 и 3.2', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(0.7);
+  const book = { id: '1', title: 'Moon', authors: ['A'] };
+  for (const data of [{ '1': book }, { id: 'main', books: [book] }, {}]) {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(data) });
+    const result = fetchBooks();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(await result).toEqual(Object.keys(data).length ? [book] : []);
+  }
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
