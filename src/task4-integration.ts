@@ -1,43 +1,24 @@
-// Задание 4: Интеграция с DOM (Парсинг сырых данных)
-// Преобразование данных из HTML-формы в строго типизированный объект
-
-import { Book } from "./task1-types";
-
+import type { Book } from "./task1-types";
 
 export function createBookFromForm(formData: FormData): Book {
-
-  // Получение сырых значений полей формы
-  const titleRaw = formData.get("title") as string;
-  const authorsRaw = formData.get("authors") as string;
-  const yearRaw = formData.get("year") as string;
-  const ratingRaw = formData.get("rating") as string;
-
-  //Обработка авторов
-  const authors = authorsRaw
-    .split(",")
-    .map((author) => author.trim())
-    .filter((author) => author.length > 0)
-
-  // Преобразование года
-  const year = yearRaw ? parseInt(yearRaw, 10) : undefined;
-  
-  // Преобразование и валидация рейтинга
-  let rating: number | undefined = undefined;
-  
-  if (ratingRaw) {
-    rating = parseFloat(ratingRaw);
-    
-    // Бизнес-правило: рейтинг строго от 0 до 5
-    if (rating < 0 || rating > 5) {
-      throw new Error("Рейтинг должен быть числом от 0 до 5");
-    }
+  const title = String(formData.get("title") ?? "").trim();
+  const authors = String(formData.get("authors") ?? "")
+    .split(",").map(author => author.trim()).filter(author => author.length > 0);
+  if (!title || !authors.length) {
+    throw new Error("Укажите название и хотя бы одного автора");
   }
-  // Генерация уникального ID и возврат итогового объекта Book
-return {
-    id: crypto.randomUUID(), // Генерируем уникальный строковый идентификатор
-    title: titleRaw,
-    authors: authors,
-    year: year,
-    rating: rating,
-  };
+
+  const yearText = String(formData.get("year") ?? "").trim();
+  const ratingText = String(formData.get("rating") ?? "").trim();
+  const year = yearText ? parseInt(yearText, 10) : undefined;
+  const rating = ratingText ? parseFloat(ratingText) : undefined;
+
+  if (year !== undefined && (!/^\d+$/.test(yearText) || year < 1 || year > 9999)) {
+    throw new Error("Год должен быть целым числом от 1 до 9999");
+  }
+  if (rating !== undefined && (!Number.isFinite(rating) ||
+      Number(ratingText) !== rating || rating < 0 || rating > 5)) {
+    throw new Error("Рейтинг должен быть числом от 0 до 5");
+  }
+  return { id: crypto.randomUUID(), title, authors, year, rating };
 }

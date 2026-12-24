@@ -1,44 +1,24 @@
-import { Book } from "./task1-types";
-import { BookCatalog } from "./task6-classes";
-
-// ============================================================
-// Практика 3.2: Вишлист (Избранное)
-// ============================================================
-// Класс хранит только id книг, а полные данные получает
-// из BookCatalog через композицию. Это гарантирует, что
-// вишлист всегда показывает актуальное состояние каталога.
-// ============================================================
+import type { Book } from './task1-types';
+import type { BookCatalog } from './task6-classes';
 
 export class Wishlist {
-  private favoriteIds: string[] = [];
+  private favoriteIds: string[];
 
-  constructor(favoriteIds: string[] = []) {
-    this.favoriteIds = favoriteIds;
+  constructor(ids: string[] = []) {
+    this.favoriteIds = [...new Set(ids)];
   }
 
-  // Иммутабельное переключение: добавляет или удаляет id
+  has(id: string) { return this.favoriteIds.includes(id); }
+  get count() { return this.favoriteIds.length; }
+  getFavoriteIds() { return [...this.favoriteIds]; }
+
   toggle(id: string): void {
-    if (this.favoriteIds.includes(id)) {
-      this.favoriteIds = this.favoriteIds.filter(i => i !== id);
-    } else {
-      this.favoriteIds = [...this.favoriteIds, id];
-    }
+    this.favoriteIds = this.has(id)
+      ? this.favoriteIds.filter(key => key !== id)
+      : [...this.favoriteIds, id];
   }
 
-  has(id: string): boolean {
-    return this.favoriteIds.includes(id);
-  }
-
-  getFavoriteIds(): string[] {
-    return this.favoriteIds;
-  }
-
-  get count(): number {
-    return this.favoriteIds.length;
-  }
-
-  // Композиция: получаем полные объекты книг из каталога
   getFavorites(catalog: BookCatalog): Book[] {
-    return catalog.getBooks().filter(book => this.favoriteIds.includes(book.id));
+    return catalog.getBooks().filter(book => this.has(book.id));
   }
 }

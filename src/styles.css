@@ -78,3 +78,20 @@ button:hover { background: #1d4ed8; }
 .fade-in {
   animation: fadeIn 0.4s ease-out;
 }
+.load-error { color: #b91c1c; }
+.load-error button { margin-top: 8px; }
+#errorMessage { color: #b91c1c; }
+
+body {max-width:1060px;margin:auto;padding:clamp(12px,4vw,48px);background:#f4f6fb;color:#192f4c;font-family:system-ui,sans-serif}
+h1 {letter-spacing:-.04em} h2 {margin:24px 0 12px;font-size:20px}
+form,.filters {display:flex;flex-wrap:wrap;gap:10px}
+input,select,button {border-radius:8px;font:inherit;padding:9px 12px}
+input,select {min-width:0;flex:1 1 155px;border:1px solid #becada;background:white}
+button {border:0;background:#21569c;color:white;cursor:pointer}
+button:disabled {opacity:.55}
+.book-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+.book-card {padding:18px;border:1px solid #d5deeb;background:white;border-radius:12px;overflow-wrap:anywhere}
+.book-card button {margin:12px 8px 0 0;font-size:14px}
+.book-card button:first-of-type {color:#9e3535;background:#fff0ee}
+.book-card h3 {font-size:17px}
+#errorMessage:not(:empty) {margin:10px 0}

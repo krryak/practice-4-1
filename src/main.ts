@@ -1,111 +1,100 @@
 import './styles.css';
 import { Book } from './task1-types';
 import { applyFilters, filterByAuthor, filterByMinYear } from './task3-filters';
-import { createBookFromForm } from "./task4-integration";
+import { createBookFromForm } from './task4-integration';
 import { filterByTitle, sortBooks } from './task5-utils';
 import { BookCatalog } from './task6-classes';
 import { Wishlist } from './task7-wishlist';
+import { saveBooks, fetchBooks } from './mock-api';
+type AsyncState<T> =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'success'; data: T }
+  | { status: 'error'; message: string };
+import { createTemporaryMessage } from './temporary-message';
 
-// ============================================================
+let state: AsyncState<Book[]> = { status: 'loading' };
+let errorMessage = '';
+let saving = false;
+
 // ИСХОДНОЕ СОСТОЯНИЕ
-// ============================================================
-let catalog = new BookCatalog('main', [
-  { id: '1', title: 'TypeScript Guide', authors: ['John Doe'], year: 2024 },
-  { id: '2', title: 'JavaScript Basics', authors: ['Jane Smith'], year: 2022 },
-]);
-
+let catalog = new BookCatalog('main');
 let wishlist = new Wishlist();
-
-// Загрузка из localStorage (в практике 4-1 переедет в mock-api.ts)
-const savedCatalog = localStorage.getItem('catalog');
-if (savedCatalog) {
-  const parsed = JSON.parse(savedCatalog);
-  catalog = new BookCatalog(parsed.id, parsed.books);
-}
-
+// Избранное остаётся локальным состоянием интерфейса.
 const savedWishlist = localStorage.getItem('wishlist');
 if (savedWishlist) {
   wishlist = new Wishlist(JSON.parse(savedWishlist));
-}
-
-// ============================================================
-// СОХРАНЕНИЕ (в практике 4-1 переедет в mock-api.ts)
-// ============================================================
-function saveCatalog() {
-  localStorage.setItem('catalog', JSON.stringify({
-    id: catalog.id,
-    books: catalog.getBooks()
-  }));
 }
 
 function saveWishlist() {
   localStorage.setItem('wishlist', JSON.stringify(wishlist.getFavoriteIds()));
 }
 
-// ============================================================
 // DOM-элементы
-// ============================================================
 const bookList = document.querySelector('#bookList') as HTMLDivElement;
 const wishlistContainer = document.querySelector('#wishlistContainer') as HTMLDivElement;
 const form = document.querySelector('#bookForm') as HTMLFormElement;
 const filterBtn = document.querySelector('#applyFilters') as HTMLButtonElement;
 const authorInput = document.querySelector('#filterAuthor') as HTMLInputElement;
 const yearInput = document.querySelector('#filterYear') as HTMLInputElement;
-const errorMessage = document.querySelector('#errorMessage') as HTMLDivElement;
+const errorElement = document.querySelector('#errorMessage') as HTMLDivElement;
 const searchInput = document.querySelector('#searchInput') as HTMLInputElement;
 const sortBySelect = document.querySelector('#sortBy') as HTMLSelectElement;
 
-// ============================================================
+// Управление временным сообщением отделено от DOM.
+const temporaryError = createTemporaryMessage(3000, text => {
+  errorMessage = text;
+  render();
+});
+
 // СОЗДАНИЕ КАРТОЧКИ
-// ============================================================
 function createBookCard(book: Book): HTMLDivElement {
   const card = document.createElement('div');
   card.className = 'book-card';
-
   const titleEl = document.createElement('h3');
   titleEl.textContent = `${book.title} — ${book.authors.join(', ')}${book.year ? `, ${book.year}` : ''}`;
   card.append(titleEl);
-
   if (book.rating !== undefined) {
     const ratingEl = document.createElement('p');
     ratingEl.textContent = `Рейтинг: ${book.rating}`;
     card.append(ratingEl);
   }
-
-  // Кнопка «Удалить»
   const deleteBtn = document.createElement('button');
   deleteBtn.textContent = 'Удалить';
-  deleteBtn.addEventListener('click', () => {
-    catalog.removeBook(book.id);
-    saveCatalog();
-    updateView();
+  deleteBtn.addEventListener('click', async () => {
+    if (state.status !== 'success' || saving) return;
+    const currentBooks = state.data;
+    await updateBooks(async () => {
+      const next = currentBooks.filter(item => item.id !== book.id);
+      await saveBooks(next);
+      if (wishlist.has(book.id)) {
+        wishlist.toggle(book.id);
+        saveWishlist();
+      }
+      return next;
+    });
   });
   card.append(deleteBtn);
-
-  // Кнопка «Избранное» 
   const favBtn = document.createElement('button');
   favBtn.textContent = wishlist.has(book.id) ? '❤️ В избранном' : '🤍 В избранное';
   favBtn.addEventListener('click', () => {
     wishlist.toggle(book.id);
     saveWishlist();
-    updateView();
+    render();
   });
   card.append(favBtn);
-
+  deleteBtn.disabled = saving;
+  favBtn.disabled = saving;
   return card;
 }
 
-// ============================================================
 // ОТРИСОВКА
-// ============================================================
 function renderBooks(books: Book[]) {
   bookList.innerHTML = '';
-
   if (books.length === 0) {
     bookList.textContent = 'Книги не найдены. Попробуйте изменить фильтры.';
     return;
   }
-
   books.forEach(book => {
     bookList.append(createBookCard(book));
   });
@@ -114,58 +103,115 @@ function renderBooks(books: Book[]) {
 function renderWishlist() {
   wishlistContainer.innerHTML = '';
   const favBooks = wishlist.getFavorites(catalog);
-
   if (favBooks.length === 0) {
     wishlistContainer.textContent = 'Пока ничего не добавлено';
     return;
   }
-
   favBooks.forEach(book => {
     wishlistContainer.append(createBookCard(book));
   });
 }
 
-// Единая функция обновления вида
 function updateView() {
   const filters: ((book: Book) => boolean)[] = [];
   if (authorInput.value.trim()) filters.push(filterByAuthor(authorInput.value.trim()));
   if (yearInput.value) filters.push(filterByMinYear(parseInt(yearInput.value, 10)));
   if (searchInput.value.trim()) filters.push(filterByTitle(searchInput.value.trim()));
-
-  const allBooks = catalog.getBooks();
+  if (state.status !== 'success') return;
+  const allBooks = state.data;
   const filtered = applyFilters(allBooks, filters);
   const sorted = sortBooks(filtered, sortBySelect.value as 'year' | 'rating');
-
   renderBooks(sorted);
   renderWishlist();
 }
 
-// Первичная отрисовка
-updateView();
+function render() {
+  errorElement.textContent = errorMessage;
+  bookList.innerHTML = '';
+  wishlistContainer.innerHTML = '';
+  switch (state.status) {
+    case 'idle':
+      break;
+    case 'loading':
+      bookList.textContent = 'Загрузка данных...';
+      break;
+    case 'success':
+      updateView();
+      break;
+    case 'error': {
+      const message = document.createElement('div');
+      message.className = 'load-error';
+      message.textContent = state.message;
+      const retryBtn = document.createElement('button');
+      retryBtn.textContent = 'Повторить попытку';
+      retryBtn.addEventListener('click', reload);
+      message.append(document.createElement('br'), retryBtn);
+      bookList.append(message);
+      break;
+    }
+  }
+}
 
-// ============================================================
+function publish(next: AsyncState<Book[]>) {
+  state = next;
+  if (next.status === 'success') catalog = new BookCatalog('main', next.data);
+  render();
+}
+
+async function updateBooks(change: () => Promise<Book[]>): Promise<boolean> {
+  saving = true;
+  const buttons = document.querySelectorAll<HTMLButtonElement>('#bookForm button, .book-card button');
+  buttons.forEach(button => button.disabled = true);
+  try {
+    const books = await change();
+    publish({ status: 'success', data: books });
+    return true;
+  } catch (error) {
+    temporaryError.show(error);
+    return false;
+  } finally {
+    saving = false;
+    document.querySelectorAll<HTMLButtonElement>('#bookForm button, .book-card button')
+      .forEach(button => button.disabled = false);
+  }
+}
+
+async function initApp() {
+  publish({ status: 'loading' });
+  try {
+    const data = await fetchBooks();
+    publish({ status: 'success', data });
+  } catch (error) {
+    publish({ status: 'error', message: error instanceof Error ? error.message : 'Неизвестная ошибка' });
+  }
+}
+const reload = initApp;
+void reload();
+
 // ОБРАБОТЧИК ФОРМЫ
-// ============================================================
-form.addEventListener('submit', (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  errorMessage.textContent = '';
+  if (state.status !== 'success' || saving) return;
+  temporaryError.clear();
   try {
     const formData = new FormData(form);
     const newBook = createBookFromForm(formData);
-    catalog.addBook(newBook);
-    saveCatalog();
-    form.reset();
-    updateView();
+    const currentBooks = state.data;
+    if (await updateBooks(async () => {
+      const next = [...currentBooks, newBook];
+      await saveBooks(next);
+      return next;
+    })) form.reset();
   } catch (error) {
     if (error instanceof Error) {
-      errorMessage.textContent = error.message;
+      // Ошибка валидации формы не является временной.
+      errorMessage = error.message;
+      render();
     }
   }
 });
 
-// ============================================================
 // ФИЛЬТРЫ И СОРТИРОВКА
-// ============================================================
-filterBtn.addEventListener('click', updateView);
-searchInput.addEventListener('input', updateView);
-sortBySelect.addEventListener('change', updateView);
+filterBtn.addEventListener('click', render);
+searchInput.addEventListener('input', render);
+sortBySelect.addEventListener('change', render);
